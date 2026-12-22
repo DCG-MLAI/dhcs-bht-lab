@@ -1,0 +1,58 @@
+# Declarative Automation Bundle configuration, more info here: https://docs.databricks.com/en/dev-tools/bundles/settings.html
+bundle:
+  name: "bht_pipeline"
+
+include:
+  - resources/*.yml
+  - resources/*/*.yml
+
+variables:
+  catalog:
+    description: "Unity Catalog the pipeline publishes to (set per target)"
+    # no default: a target that forgets to set it fails instead of writing to dev
+
+resources:
+  pipelines:
+    bht_enrollment_encounters:
+      name: bht_enrollment_encounters
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: true
+      libraries:
+        - glob:
+            include: transformations/**
+      continuous: false
+      channel: current
+
+  jobs:
+    bht_enrollment_encounters_daily:
+      # ...tasks and email_notifications unchanged...
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"   # 6:00 every day
+        timezone_id: America/Los_Angeles
+        pause_status: PAUSED  
+
+targets:
+  # The 'dev' target, for development purposes. This target is the default.
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: dhcs_bht_dev
+    workspace:
+      host: https://dbc-3e398ef5-db12.cloud.databricks.com
+
+  # The 'prod' target, used for production deployment.
+  targets:
+  prod:
+    mode: production
+    variables:
+      catalog: dhcs_bht_prod
+    workspace:
+      host: https://dbc-3e398ef5-db12.cloud.databricks.com
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    run_as:
+      user_name: dwharchitect@gmail.com   # at DHCS: a service principal
+    permissions:
+      - user_name: dwharchitect@gmail.com
+        level: CAN_MANAGE
