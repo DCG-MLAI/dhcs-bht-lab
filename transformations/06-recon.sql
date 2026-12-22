@@ -1,3 +1,4 @@
+--testing
 -- PURPOSE: Load each source's control file: one row per data file, stating what was sent.
 -- data_file_name must match the data file's name exactly, because that's how they're paired.
 CREATE OR REFRESH STREAMING TABLE bronze.encounter_controls AS
