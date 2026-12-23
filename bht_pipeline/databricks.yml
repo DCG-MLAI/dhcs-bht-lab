@@ -1,10 +1,6 @@
-# Declarative Automation Bundle configuration, more info here: https://docs.databricks.com/en/dev-tools/bundles/settings.html
+# Declarative Automation Bundle: the BHT pipeline and its daily job, for dev and prod.
 bundle:
   name: "bht_pipeline"
-
-include:
-  - resources/*.yml
-  - resources/*/*.yml
 
 variables:
   catalog:
@@ -12,28 +8,50 @@ variables:
     # no default: a target that forgets to set it fails instead of writing to dev
 
 resources:
+  # PIPELINE: the Week 2-3 pipeline, written down instead of clicked.
   pipelines:
     bht_enrollment_encounters:
       name: bht_enrollment_encounters
-      catalog: ${var.catalog}
-      schema: bronze
+      catalog: ${var.catalog}       # dev or prod catalog, from the target
+      schema: bronze                # default schema for names without one
       serverless: true
-      libraries:
-        - glob:
-            include: transformations/**
-      continuous: false
+      continuous: false             # triggered runs only; the job refreshes it
       channel: current
+      libraries:
+        # One entry per file in transformations/. Explicit paths can't silently match nothing.
+        - file:
+            path: transformations/01_bronze.sql
+        - file:
+            path: transformations/02_silver.sql
+        - file:
+            path: transformations/03_cdc.sql
+        - file:
+            path: transformations/04_gold.sql
+        - file:
+            path: transformations/04_gold-newview.sql
+        - file:
+            path: transformations/05_quality.sql
+        - file:
+            path: transformations/06_controls.sql
 
+  # JOB: refreshes the pipeline daily and emails on failure.
   jobs:
     bht_enrollment_encounters_daily:
-      # ...tasks and email_notifications unchanged...
+      name: bht_enrollment_encounters_daily
+      tasks:
+        - task_key: refresh_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bht_enrollment_encounters.id}
+      email_notifications:
+        on_failure:
+          - dwharchitect@gmail.com
       schedule:
         quartz_cron_expression: "0 0 6 * * ?"   # 6:00 every day
         timezone_id: America/Los_Angeles
-        pause_status: PAUSED  
+        pause_status: PAUSED                     # lab only
 
 targets:
-  # The 'dev' target, for development purposes. This target is the default.
+  # DEV: prefixed names, paused schedules, pipeline in development mode.
   dev:
     mode: development
     default: true
@@ -42,8 +60,7 @@ targets:
     workspace:
       host: https://dbc-3e398ef5-db12.cloud.databricks.com
 
-  # The 'prod' target, used for production deployment.
-  targets:
+  # PROD: production guardrails; shared path, explicit run_as and permissions.
   prod:
     mode: production
     variables:
