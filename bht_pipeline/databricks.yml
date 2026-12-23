@@ -28,7 +28,7 @@ resources:
         - file:
             path: transformations/04_gold.sql
         - file:
-            path: transformations/04_gold-newview.sql
+            path: transformations/04b_gold-newview.sql
         - file:
             path: transformations/05_quality.sql
         - file:
